@@ -321,7 +321,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">"시작"을 누르면 소리가 켜져요 · 폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2143</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2203</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -3643,7 +3643,7 @@ $('btnMade').addEventListener('click', () => {
 });
 function summonWarp(name, mid) {                          // 소환 장면: 검은 그림자로 솟아오름 → 번쩍 → 고른 모습 그대로 나타남
   const w = $('warp');
-  if (w.style.display === 'grid') return;
+  if (w.classList.contains('summon')) return;             // 두 번 눌러도 한 번만 (이름 불러오기 막이 걷히는 중에 눌러도 시작한다)
   const src = partsOn && window.mk2Portrait ? window.mk2Portrait() : null;
   if (!src || matchMedia('(prefers-reduced-motion: reduce)').matches) { sndDing(1); mid(); return; }
   const c = $('sumCv'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0);
