@@ -321,7 +321,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">"시작"을 누르면 소리가 켜져요 · 폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2259</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-0440</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -986,7 +986,7 @@ function sndTwang(lvl) { if (ac) tone('triangle', 180 + lvl * 60, 260 + lvl * 80
 function sndTick(lvl) { if (ac) tone('square', 500 + lvl * 250, 500 + lvl * 250, 500 + lvl * 250, 0.005, 0.03, 0.05); } // 당기다 단계가 오를 때
 /* 5단계 도구 5개의 합성음 (진짜 소리 파일이 아직 없는 임시 소리). 모두 (s 약중강, combo, last) */
 const SND5 = {
-  scallion(s, combo, last) {                           // "철썩": 길쭉한 것이 넓게 후려치는 소리
+  slap(s, combo, last) {                               // 싸대기: "철썩" 넓게 후려치는 소리 (2026-11-29 대파와 맞바꿈)
     if (!ac) return; const m = pitchMul(combo), v = cfg.vol[s] * 0.9;
     noise([0.07, 0.11, 0.16][s], v * 0.85, 'bandpass', 3800 * m, 900 * m);
     noise(0.03, v * 0.5, 'highpass', 4500, 4500);
@@ -1015,7 +1015,7 @@ const SND5 = {
     tone('sine', 140, 80, 40, 0.02, [0.08, 0.12, 0.18][s], v * [0.4, 0.7, 1.0][s]);
     if (last) { tone('sine', 110, 80, 30, 0.05, 0.9, 1.0); noise(0.5, 0.3, 'lowpass', 2500, 200); }
   },
-  slap(s, combo, last) {                               // "짝!": 날카롭게 터지는 찰싹 소리 + 얼얼한 여운
+  scallion(s, combo, last) {                           // 대파: "짝!" 날카롭게 터지는 소리 (2026-11-29 싸대기와 맞바꿈)
     if (!ac) return; const v = cfg.vol[s], k = 1 + (Math.random() * 2 - 1) * 0.05;
     burst(0.03, v * 1.0, 'highpass', 1800 * k, 0.7);
     noise(0.07, v * 0.8, 'bandpass', 3200 * k, 1.2);
@@ -1065,6 +1065,48 @@ function sndDing(n) {
 function sndFanfare() {
   if (!ac) return;
   [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, f, 0.01, i === 3 ? 0.5 : 0.16, 0.3, i * 0.11));
+}
+
+/* 버튼 누르는 소리: 짧고 마른 "딸깍" (뿅망치처럼 음이 미끄러지지 않는다) */
+function sndClick() {
+  if (!ac) return;
+  burst(0.012, 0.22, 'highpass', 3200, 0.7);
+  ping(1150, 0.045, 0.16);
+}
+/* 화면을 넘길 때: "휙" 바람 + 짧은 반짝 */
+function sndWhoosh() {
+  if (!ac) return;
+  noise(0.32, 1.1, 'bandpass', 350, 3600);
+  ping(1568, 0.22, 0.14, 0.16); ping(2349, 0.2, 0.1, 0.2);
+}
+/* 소환진이 열리는 소리: 낮은 "웅—"과 바람이 점점 커지며 올라가고, 반짝이가 하나씩 켜진다. len = 길이(초) */
+function sndSummon(len) {
+  if (!ac) return;
+  const t = ac.currentTime;
+  const swell = (src, out, vol) => {                     // 서서히 커졌다가 끝에서 꺼진다
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + len * 0.85);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    out.connect(g); g.connect(master); src.start(t); src.stop(t + len + 0.02);
+  };
+  [['sine', 70, 220, 0.4], ['triangle', 140, 880, 0.14]].forEach(([type, f0, f1, vol]) => {
+    const o = ac.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+    swell(o, o, vol);
+  });
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter();
+  n.buffer = noiseBuf; n.loop = true; f.type = 'bandpass'; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(4200, t + len);
+  n.connect(f); swell(n, f, 0.3);
+  for (let i = 0; i < 7; i++) ping(880 * Math.pow(2, i * 3 / 12), 0.28, 0.06, len * (0.15 + i * 0.11));
+}
+/* "짠!" 나타남: 낮은 "쿵" + 퍼지는 반짝임 */
+function sndAppear() {
+  if (!ac) return;
+  tone('sine', 150, 80, 40, 0.02, 0.45, 0.6);
+  noise(0.35, 0.22, 'lowpass', 5000, 300);
+  [1047, 1319, 1568, 2093].forEach((f, i) => ping(f, 0.6 - i * 0.07, 0.08, 0.03 + i * 0.035));
 }
 
 /* =====================================================================
@@ -1188,7 +1230,7 @@ let screen = 'start';                                            // start · mak
 /* ⑬ 사과 장면 (3단계) — 마지막 일격 뒤: 인형이 깊이 고개 숙이고 사과한다 → 결과표.
    "용서한다"를 누르면 인형이 인사하고 걸어 나간다. 시간은 초. */
 const AP_DURS = [6.2, 6.4, 6.6, 7.2];                // 사과 장면 길이 (기획: 5~8초). 원하는 것 4가지 순서대로
-const AP_LINES = ['죄송합니다. 제가 잘못했습니다.', '한 번만 봐주세요!', '당신이 옳았습니다. 제가 틀렸습니다.', '반성문 낭독!'];
+const AP_LINES = ['죄송합니다. 제가 잘못했습니다.', '한 번만 봐주세요!', '네 말이 다 맞았어! 내가 틀렸어.', '반성문 낭독!'];
 const AP_PAGES = ['반… 반성문! 저는 오늘 선을 넘었습니다.', '제 말이 틀렸고, 당신 말이 맞았습니다.', '앞으로 눈치껏 살겠습니다. 끝!'];   // 반성문 말풍선 3장
 const ap = { on: false, t: 0, ding: false, leave: false, lt: 0, kind: 0 };
 const LEAVE_DUR = 2.8;
@@ -2835,19 +2877,6 @@ function drawBand() {
   if (isBall) ballAt(px, py, 24, 0.4); else { ctx.beginPath(); ctx.arc(px, py, 11, 0, TAU); fs(color, 4); }
   if (lvl >= 0) txt(LV[lvl], px + 30, py - 28, 26, color, 7);
 }
-/* "네 말이 다 맞았어" 사과: 위에서 현수막이 스르륵 펼쳐진다 */
-function drawBanner() {
-  if (!(ap.on && ap.kind === 2) || doll.hold <= 0.01) return;
-  const k = doll.hold, x = V.x + V.w / 2, w = Math.min(500, V.w - 24), y0 = V.w < 700 ? 110 : 96, bh = 100, h = bh * k;
-  ctx.save();
-  ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - w / 2 + 30, V.y); ctx.lineTo(x - w / 2 + 30, y0); ctx.moveTo(x + w / 2 - 30, V.y); ctx.lineTo(x + w / 2 - 30, y0); ctx.stroke();
-  ctx.beginPath(); ctx.rect(V.x - 20, V.y - 20, V.w + 40, y0 - V.y + h + 20); ctx.clip();
-  rr(x - w / 2, y0, w, bh, 8); fs('#fff6e0', 5);
-  txt('"네 말이 다 맞았어!"', x, y0 + bh / 2 + 2, w < 480 ? 34 : 42, '#d62828', 8);
-  ctx.restore();
-  rr(x - w / 2 - 8, y0 - 8, w + 16, 14, 7); fs('#c98b5e', 4);                  // 위 막대
-  rr(x - w / 2 - 8, y0 + h - 6, w + 16, 14, 7); fs('#c98b5e', 4);              // 아래 막대 (펼쳐지며 내려온다)
-}
 /* 인형 발밑의 이름표 (별명) */
 function drawNameplate() {
   if (!look.name) return;
@@ -3312,7 +3341,6 @@ function draw() {
   if (!(fpWant() && fp.k >= 0.35 && KRS['fp_' + st.tool + '_a'])) drawTool(); else drawBalls();
   drawTexts();
   ctx.restore();
-  drawBanner();
   drawBubble();
   drawFpHand();
   if (zoomK > 0.002) {                                               // ⑪ 마지막 일격: 화면이 어둑해지며 느려진다
@@ -3539,6 +3567,7 @@ document.getElementById('btnGear').addEventListener('click', () => { audioOn(); 
 document.getElementById('btnSetClose').addEventListener('click', () => setOv.classList.add('hidden'));
 setOv.addEventListener('click', e => { if (e.target === setOv) setOv.classList.add('hidden'); });
 function goScreen(n) {                                   // 화면을 바꾸며 끝 카드·설정 창을 닫는다
+  audioOn(); sndWhoosh();
   setOv.classList.add('hidden'); document.getElementById('endOv').classList.add('hidden'); setScreen(n);
 }
 function leaveOk() { return !(screen === 'play' && st.started && !st.done) || confirm('지금 판을 그만둘까요? 게이지는 처음부터 다시 시작해요.'); }
@@ -3627,7 +3656,7 @@ function buildMake() {
         audioOn();
         if (o.multi) look[o.k] ^= (1 << i); else look[o.k] = i;
         if (o.k === 'gender') { fixLook(look); buildMake(); }
-        bounce(); sndPyong(0, 1, false); refreshMake();
+        bounce(); sndClick(); refreshMake();
       });
       chips.appendChild(b);
     }
@@ -3659,7 +3688,7 @@ $('btnRand').addEventListener('click', () => {
     look[o.k] = list[(Math.random() * list.length) | 0];
   }
   fixLook(look); buildMake();
-  bounce(); sndPyong(1, 1, false); refreshMake();
+  bounce(); sndClick(); refreshMake();
 });
 $('btnMade').addEventListener('click', () => {
   audioOn();
@@ -3669,15 +3698,15 @@ function summonWarp(name, mid) {                          // 소환 장면: 검�
   const w = $('warp');
   if (w.classList.contains('summon')) return;             // 두 번 눌러도 한 번만 (이름 불러오기 막이 걷히는 중에 눌러도 시작한다)
   const src = partsOn && window.mk2Portrait ? window.mk2Portrait() : null;
-  if (!src || matchMedia('(prefers-reduced-motion: reduce)').matches) { sndDing(1); mid(); return; }
+  if (!src || matchMedia('(prefers-reduced-motion: reduce)').matches) { sndAppear(); mid(); return; }
   const c = $('sumCv'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0);
   w.getAnimations({ subtree: true }).forEach(a => a.cancel());
   w.classList.remove('done'); w.classList.add('summon'); w.style.display = 'grid';
   const tx = w.querySelector('.wtx'), bar = w.querySelector('.wbar i');
-  sndPyong(1, 1, false);
+  sndSummon(1.85);
   tx.textContent = '소환진에 「' + name + '」 새기는 중';
   setTimeout(() => { tx.textContent = '「' + name + '」의 모습이 떠오른다…'; }, 850);
-  setTimeout(() => { tx.textContent = '「' + name + '」 소환 완료!'; w.classList.add('done'); sndDing(1); }, 1850);
+  setTimeout(() => { tx.textContent = '「' + name + '」 소환 완료!'; w.classList.add('done'); sndAppear(); }, 1850);
   if (bar) bar.animate([{ width: '4%' }, { width: '48%', offset: 0.45 }, { width: '66%', offset: 0.72 }, { width: '100%' }], { duration: 1600, delay: 250, easing: 'ease-in-out', fill: 'both' });
   w.animate([{ clipPath: 'circle(0% at 75% 94%)' }, { clipPath: 'circle(150% at 75% 94%)' }], { duration: 420, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
   const pose = (y, k) => 'translateX(-50%) translateY(' + y + '%) scale(' + k + ')';
@@ -3720,7 +3749,7 @@ function buildSummon() {
     const box = $(id); box.innerHTML = '';
     list.forEach((v, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = v;
-      b.addEventListener('click', () => { audioOn(); pick[key] = i; sndPyong(0, 1, false); refreshSummon(); summonReact(); });
+      b.addEventListener('click', () => { audioOn(); pick[key] = i; sndClick(); refreshSummon(); summonReact(); });
       box.appendChild(b);
     });
   }
@@ -3729,30 +3758,31 @@ function refreshSummon() {
   $('smWho').textContent = '혼내줄 녀석: ' + (look.name || '(별명 없음)');
   for (const [id, key] of [['smWish', 'wish'], ['smPlace', 'place']]) [...$(id).children].forEach((b, i) => b.classList.toggle('on', pick[key] === i));
 }
-$('btnBack').addEventListener('click', () => { audioOn(); setScreen('make'); });
+$('btnBack').addEventListener('click', () => { audioOn(); sndWhoosh(); setScreen('make'); });
 $('btnSummon').addEventListener('click', () => {            // 불러내기 → 때리기
   audioOn(); saveDoll();
   setScreen('play'); st.started = true; resetRound(); buildTools();
-  sndPyong(1, 1, false);
+  sndAppear();
 });
 
 /* 시작 */
 function startGame() {                                   // 시작: 혼내주고 싶은 사람의 이름을 받아 인형 만들기로
   const name = $('nameIn').value.trim().slice(0, 8);
   if (!name) { $('nameErr').textContent = '이름을 먼저 적어 주세요!'; $('nameIn').focus(); return; }
-  audioOn(); sndPyong(1, 1, false);                       // "시작"을 누를 때 소리를 켠다
+  audioOn();                                              // "시작"을 누를 때 소리를 켠다
   Object.assign(look, DEFAULT_LOOK); look.name = name;
   warp(name, () => setScreen('make'));
 }
 function warp(name, mid) {                               // 화면 넘김 연출: 소환진이 퍼졌다가(0.45초) → 화면을 바꾸고 → 가운데로 닫힌다
   const w = $('warp');
   if (w.style.display === 'grid') return;                // 두 번 눌러도 한 번만
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { mid(); return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { sndWhoosh(); mid(); return; }
+  sndSummon(1.45);
   w.getAnimations({ subtree: true }).forEach(a => a.cancel()); w.classList.remove('summon');
   const b = $('btnStart').getBoundingClientRect(), at = (b.x + b.width / 2) + 'px ' + (b.y + b.height / 2) + 'px';
   const tx = w.querySelector('.wtx'); tx.textContent = '밉상 명부에서 「' + name + '」 찾는 중';
   setTimeout(() => { tx.textContent = '얄미운 표정 불러오는 중'; }, 750);
-  setTimeout(() => { tx.textContent = '「' + name + '」 나타났다!'; w.classList.add('done'); sndDing(1); }, 1450);
+  setTimeout(() => { tx.textContent = '「' + name + '」 나타났다!'; w.classList.add('done'); sndAppear(); }, 1450);
   w.classList.remove('done'); const bar = w.querySelector('.wbar i'); if (bar) bar.animate([{ width: '4%' }, { width: '46%', offset: 0.45 }, { width: '62%', offset: 0.7 }, { width: '100%' }], { duration: 1500, delay: 250, easing: 'ease-in-out', fill: 'both' });
   w.style.display = 'grid';
   w.animate([{ clipPath: 'circle(0% at ' + at + ')' }, { clipPath: 'circle(150% at ' + at + ')' }], { duration: 450, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
@@ -3770,9 +3800,9 @@ $('btnRedo').addEventListener('click', () => {             // 저장된 인형�
   audioOn();
   const s = loadDoll(); if (!s) return;
   Object.assign(look, s.look); Object.assign(pick, s.pick);
-  sndDing(1); setScreen('summon');
+  sndWhoosh(); setScreen('summon');
 });
-$('btnAgain').addEventListener('click', () => { audioOn(); sndPyong(1, 1, false); setScreen('summon'); });   // 아직 멀었다: 같은 인형으로 불러내기 화면, 게이지는 0부터
+$('btnAgain').addEventListener('click', () => { audioOn(); sndWhoosh(); setScreen('summon'); });   // 아직 멀었다: 같은 인형으로 불러내기 화면, 게이지는 0부터
 document.getElementById('btnForgive').addEventListener('click', () => {                      // 용서한다: 인형이 인사하고 걸어 나간다
   audioOn();
   document.getElementById('endOv').classList.add('hidden');
@@ -3781,7 +3811,7 @@ document.getElementById('btnForgive').addEventListener('click', () => {         
   sndDing(1);
 });
 /* 인형이 떠난 뒤: 1번 시작 화면으로 돌아간다 */
-function leaveDone() { setScreen('start'); }
+function leaveDone() { sndWhoosh(); setScreen('start'); }
 
 /* 사진으로 비슷하게: 사진에서 피부색·머리색·머리 유무·수염을 읽어 가장 비슷한 부품을 고른다. 사진은 저장하지 않고 바로 버린다. */
 /* AI로 닮게 고르기: 중계 서버 주소(사진중계서버\worker.js 를 올린 주소)를 넣으면 켜진다. 비워 두면 아래 색 계산 방식만 쓴다.
@@ -3928,15 +3958,20 @@ window.__sok = {
 #mk2 .stat b{font-size:min(15cqw,62px)}
 #mk2 .vert{position:absolute;z-index:3;right:14px;top:80px;writing-mode:vertical-rl;text-orientation:upright;font-weight:800;font-size:14px;letter-spacing:.18em;color:var(--ink)}
 #mk2 .strip{height:22px;background:var(--ink);color:#fff;font-size:10px;font-weight:800;letter-spacing:.5em;white-space:nowrap;overflow:hidden;display:flex;align-items:center;padding-left:10px}
-#mk2 .panel{height:44%;max-height:380px;display:flex;flex-direction:column;background:var(--panel);padding-bottom:max(10px,env(safe-area-inset-bottom))}
-#mk2 .tabs{display:flex;gap:5px;overflow-x:auto;padding:10px 10px 0;scrollbar-width:none}
-#mk2 .tabs button{flex:0 0 auto;min-width:62px;padding:8px 10px 9px;background:#2b2a33;color:#a9a7b4;font-weight:800;font-size:14px;clip-path:polygon(12px 0,100% 0,100% 100%,0 100%,0 12px)}
+#mk2 .panel{height:47%;max-height:420px;display:flex;flex-direction:column;background:var(--panel);padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#mk2 .tabs{flex:0 0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:8px 10px 0}   /* 부품 10칸을 두 줄로 한 번에 보여 준다 */
+#mk2 .tabs button{min-width:0;padding:6px 2px 7px;white-space:nowrap;background:#2b2a33;color:#a9a7b4;font-weight:800;font-size:14px;clip-path:polygon(12px 0,100% 0,100% 100%,0 100%,0 12px)}
 #mk2 .tabs button[aria-selected=true]{background:#f1eef5;color:var(--ink);box-shadow:inset 0 -4px 0 var(--b)}
-#mk2 .colors{display:flex;gap:9px;overflow-x:auto;padding:10px 12px 0;scrollbar-width:none}
+#mk2 .colors{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:10px 10px 0}   /* 색도 넘기지 않고 한 줄에 다 보인다 */
 #mk2 .colors:empty{display:none}
-#mk2 .colors button{flex:0 0 30px;height:30px;border-radius:50%;border:3px solid #3a3944}
+#mk2 .colors button{flex:0 1 30px;min-width:0;aspect-ratio:1;border-radius:50%;border:3px solid #3a3944}
 #mk2 .colors button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px var(--b)}
-#mk2 .grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:max-content;gap:8px;padding:10px;scrollbar-width:none}
+@media (orientation:landscape) and (max-height:560px){   /* 폰 가로: 캐릭터는 왼쪽, 고르는 칸은 오른쪽 (위아래로 쌓으면 부품 칸이 안 보인다) */
+  #mk2 .app{max-width:none;flex-direction:row}
+  #mk2 .strip{display:none}
+  #mk2 .panel{width:min(54%,460px);height:100%;max-height:none}
+}
+#mk2 .grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:max-content;gap:8px;padding:10px;scrollbar-width:thin;scrollbar-color:#b9b7c6 #2b2a33}   /* 아래에 더 있으면 막대가 보인다 */
 #mk2 .grid button{position:relative;aspect-ratio:1/.84;background:linear-gradient(#34333d,#25242c);color:#fff;font-size:12px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:4px;gap:2px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%);word-break:keep-all}
 #mk2 .grid button.text{justify-content:center;font-size:14px}
 #mk2 .grid button[aria-pressed=true]{background:linear-gradient(135deg,var(--a),var(--b));color:var(--ink)}
@@ -4096,7 +4131,7 @@ body.mk2on #makeOv{display:none}
     const hint = document.createElement('p'); hint.className = 'hint'; hint.setAttribute('role', 'status');
     hint.innerHTML = (moleMsg || '얼굴을 눌러 점을 찍어. 찍은 점을 다시 누르면 지워져.') + '<b>점 ' + n + ' / 10</b>';
     gr.append(hint);
-    const set = m => { look.moles = m; moleMsg = ''; sndPyong(0, 1, false); mk2Render(); };
+    const set = m => { look.moles = m; moleMsg = ''; sndClick(); mk2Render(); };
     btn(gr, { class: 'text wide' }, '<span>↶ 점 되돌리기</span>', () => { if (n) set(look.moles.slice(0, -1)); });
     btn(gr, { class: 'text wide' }, '<span>점 모두 지우기</span>', () => { if (n) set([]); });
   }
@@ -4110,7 +4145,7 @@ body.mk2on #makeOv{display:none}
     else if (!onFace(x, y)) moleMsg = '얼굴 위를 눌러 줘.';
     else if (m.length >= 10) moleMsg = '점은 10개까지야.';
     else look.moles = [...m, [x, y]];
-    sndPyong(0, 1, false); mk2Render();
+    sndClick(); mk2Render();
   });
   window.mk2Portrait = () => { draw(); return cv; };    // 소환 장면에서 쓰는 지금 캐릭터 그림
   window.mk2Render = function () {
@@ -4138,17 +4173,17 @@ body.mk2on #makeOv{display:none}
     const o = opt(tab), ck = TABS.find(t => t[0] === tab)[1], cb = q('.colors'), gr = q('.grid');
     cb.textContent = ''; cv.classList.toggle('dot', tab === 'mole');
     if (tab === 'mole') { molePanel(gr); return; }
-    if (ck) opt(ck).c.forEach((c, i) => btn(cb, { 'aria-label': '색 ' + (i + 1), 'aria-pressed': look[ck] === i, style: 'background:' + c }, '', () => { look[ck] = i; sndPyong(0, 1, false); mk2Render(); }));
+    if (ck) opt(ck).c.forEach((c, i) => btn(cb, { 'aria-label': '색 ' + (i + 1), 'aria-pressed': look[ck] === i, style: 'background:' + c }, '', () => { look[ck] = i; sndClick(); mk2Render(); }));
     gr.textContent = '';
     allowedIdx(o, g).forEach(i => {
       const art = tab === 'hair' ? '<span class="hair" style="background-position:' + (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) / 2 * 100 + '%"></span>' : '';
       btn(gr, { 'aria-pressed': o.multi ? !!(look[tab] & (1 << i)) : look[tab] === i, class: art ? '' : 'text' }, art + '<span>' + o.n[i] + '</span>', () => {
         if (o.multi) look[tab] ^= (1 << i); else look[tab] = i;
-        sndPyong(0, 1, false); mk2Render();
+        sndClick(); mk2Render();
       });
     });
   };
-  root.querySelectorAll('.gender button').forEach(b => b.onclick = () => { audioOn(); look.gender = +b.dataset.g; fixLook(look); buildMake(); sndPyong(0, 1, false); refreshMake(); });
+  root.querySelectorAll('.gender button').forEach(b => b.onclick = () => { audioOn(); look.gender = +b.dataset.g; fixLook(look); buildMake(); sndClick(); refreshMake(); });
   let nagN = 0;
   function popNag(text, kind, up) {                    // 화면 가운데에 잔소리가 "빵!" 하고 박힌다. kind: 0 보통 / 1 최대 도달 / 2 이미 최대
     const stage = q('.stage'), box = q('.nags'), el = document.createElement('div');
@@ -4165,7 +4200,7 @@ body.mk2on #makeOv{display:none}
     if (cv.animate) cv.animate([{ scale: 1 }, { scale: 1.13, offset: .25 }, { scale: .97, offset: .6 }, { scale: 1 }], { duration: 320, easing: 'ease-out' });
     q('.power').animate && q('.power').animate([{ scale: 1.5 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
     if (ac) {
-      sndPyong(2, 1, false);
+      sndClick();
       if (kind !== 2) for (let i = 0, base = look.gender ? 360 : 200; i < 6; i++) {          // "왈왈왈" 잔소리 목소리
         const f = base * (0.8 + Math.random() * 0.6); tone('sawtooth', f, f * 1.25, f * 0.8, 0.025, 0.075, 0.09, 0.05 + i * 0.075);
       }
