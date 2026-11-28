@@ -285,7 +285,7 @@
   </div>
   <div id="bar">
     <div id="tools">
-      <button data-tool="hammer" class="on" title="인형을 누르기">🔨 뿅망치</button>
+      <button data-tool="hammer" class="on" title="캐릭터를 누르기">🔨 뿅망치</button>
       <button data-tool="pot" title="누른 채 휘둘러 스치기">🪰 파리채</button>
       <button data-tool="band" title="누른 채 뒤로 당겼다 놓기">➰ 고무줄</button>
     </div>
@@ -321,7 +321,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">"시작"을 누르면 소리가 켜져요 · 폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2203</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2259</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -382,7 +382,7 @@
         <button id="btnForgive" class="big">용서한다</button>
         <button id="btnAgain" class="big alt">아직 멀었다</button>
       </div>
-      <p class="small">"용서한다": 인형이 인사하고 떠납니다 · "아직 멀었다": 같은 인형을 처음부터 다시</p>
+      <p class="small">"용서한다": 캐릭터가 인사하고 떠납니다 · "아직 멀었다": 같은 캐릭터를 처음부터 다시</p>
     </div>
   </div>
 </div>
@@ -443,7 +443,7 @@ const DEFAULTS = {
   mul_slap:   1.1,                 //             싸대기 (한 방이 얼얼한 도구)
   comboBonus: 3,                   // 연타 1번마다 +몇 %
   comboBonusMax: 50,               // 연타 보너스 최대 +몇 %
-  gaugeTotal: 6000,                // 반성 게이지 총량 (6단계: 보통 속도로 때리면 약 80초. 기획 60~100초)
+  gaugeTotal: 2500,                // 반성 게이지 총량 (CDO 2026-11-28: 6000 은 너무 크다. 보통 속도로 약 30초)
   // ⑫ 크리티컬
   critRate:      10,               // 크리티컬 확률 (%)
   critRateCombo: 15,               // 연타가 이어질 때의 확률 (%)
@@ -538,7 +538,7 @@ const TUNE = [
     ['critShakeMul', '흔들림 (강의 몇 배)', 0, 3, 0.1, 'x'],
     ['critRays', '가장자리 금빛 줄 시간', 0, 1, 0.05, 's'],
     ['critSparkMul', '금색 별 몇 배', 1, 4, 0.5, 'x'],
-    ['critPush', '인형이 뒤로 밀리는 정도', 0, 2, 0.1, 'x'],
+    ['critPush', '캐릭터가 뒤로 밀리는 정도', 0, 2, 0.1, 'x'],
     ['critVol', '크리티컬 소리 크기', 0, 1.5, 0.05, 'frac'],
   ]},
   { t: '⑪ 마지막 일격', rows: [
@@ -612,15 +612,15 @@ const POW = {
   slap:   { n: ['짝!', '찰싹!', '짝!', '쫘악!'], strong: '짜아악!!!', last: '쫘아아악!!', color: '#ff4d6d' },
 };
 const HINT = {
-  hammer: '인형을 눌러 보세요!',
-  pot: '누른 채 휘둘러서 인형을 스치세요!',
+  hammer: '캐릭터를 눌러 보세요!',
+  pot: '누른 채 휘둘러서 캐릭터를 스치세요!',
   band: '누른 채 뒤로 당겼다가 놓으세요!',
-  scallion: '누른 채 휘둘러서 인형을 스치세요!',
-  stamp: '인형을 눌러 도장을 쾅!',
+  scallion: '누른 채 휘둘러서 캐릭터를 스치세요!',
+  stamp: '캐릭터를 눌러 도장을 쾅!',
   ball: '누른 채 뒤로 당겼다가 놓으세요!',
-  towel: '누른 채 휘둘러서 인형을 스치세요!',
-  glove: '인형을 연타하세요!',
-  fist: '인형을 눌러서 주먹으로 퍽퍽!',
+  towel: '누른 채 휘둘러서 캐릭터를 스치세요!',
+  glove: '캐릭터를 연타하세요!',
+  fist: '캐릭터를 눌러서 주먹으로 퍽퍽!',
   slap: '누른 채 휘둘러서 얼굴에 싸대기 짝!',
 };
 
@@ -637,8 +637,7 @@ let cfg = clone(DEFAULTS);
     if (!s) return;
     for (const k in DEFAULTS) {
       if (!(k in s)) continue;
-      if ((old || s[k] === 2000) && k === 'gaugeTotal') continue;      // 예전 처음 값(2,000)으로 저장된 건 새 처음 값을 쓴다
-      if (old && k === 'gaugeTotal') continue;      // 게이지 총량은 데미지 방식이 바뀌어서 새 값(2,000)을 쓴다
+      if (k === 'gaugeTotal' && (old || s[k] === 2000 || s[k] === 6000)) continue;   // 예전 처음 값(2,000·6,000)으로 저장된 건 새 처음 값을 쓴다
       if (Array.isArray(DEFAULTS[k])) {
         if (Array.isArray(s[k]) && s[k].length === DEFAULTS[k].length && s[k].every(v => typeof v === 'number')) cfg[k] = s[k];
       } else if (typeof s[k] === 'number') cfg[k] = s[k];
@@ -1084,7 +1083,7 @@ const portraitMode = () => window.matchMedia('(max-width: 820px), (orientation: 
 function fit() {
   const r = stageEl.getBoundingClientRect();
   let cw, ch;
-  if (portraitMode() && r.width > 0 && r.height > 0 && (screen === 'make' || screen === 'summon' || r.height >= r.width * 0.95)) {   // 가로 폰에서는 확대하지 않는다 (머리가 잘리던 문제)
+  if (portraitMode() && r.width > 0 && r.height > 0 && !(screen === 'summon' && r.width > r.height) && (screen === 'make' || screen === 'summon' || r.height >= r.width * 0.95)) {   // 가로 폰에서는 확대하지 않는다 (머리가 잘리던 문제)
     const pick2 = screen === 'make' || screen === 'summon';          // 만들기·불러내기는 아래쪽 카드 위에 인형이 보이게 위쪽에 놓는다
     V.w = pick2 ? 540 : 440; V.h = V.w * r.height / r.width;
     const mkRowsEl = document.getElementById('mkRows'), mkOpen = mkRowsEl && !mkRowsEl.classList.contains('hidden');
@@ -1093,12 +1092,22 @@ function fit() {
       : (pick2 ? 0.36 : 0.70);   // 발이 화면 세로의 몇 % 자리에 오게 (꾸미기 펼치면 위로, 접으면 가운데쯤. 고르는 화면은 카드 위, 머리 위엔 말풍선 자리)
     V.x = 430 - V.w / 2; V.y = 520 - footAt * V.h;
     cw = Math.floor(r.width); ch = Math.floor(r.height);
+    if (screen === 'summon' && smCard) {            // 말풍선 꼭대기부터 이름표까지가 위 단추와 카드 사이에 들어가는 크기
+      const cardTop = r.height - smCard.offsetHeight - 8;
+      let sc = r.width / 540;
+      for (let n = 0; n < 4; n++) sc = Math.min(r.width / 540, Math.max(0.2, (cardTop - 76) / (397 + 88 * bubbleScale(sc))));
+      V.w = r.width / sc; V.h = r.height / sc; V.x = 430 - V.w / 2; V.y = 520 - (cardTop - 8 - 67 * sc) / sc;
+    }
   } else {
     const rw = r.width || W, rh = r.height || H, pad = screen === 'play' ? 96 : 0, sc = Math.max(0.1, Math.min(rw / W, rh / (H + pad)));   // pad: 아래 도구 단추가 이름표를 안 가리게 바닥을 더 보인다
     V.w = rw / sc; V.h = rh / sc; V.x = (W - V.w) / 2; V.y = (H + pad - V.h) / 2;     // 세계 900x600은 가운데, 남는 곳은 배경이 채운다
     cw = Math.floor(rw); ch = Math.floor(rh);
   }
   cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  if (screen === 'summon' && r.width > r.height && r.width <= 950) {     // 폰 가로: 캐릭터를 카드 왼쪽 빈 곳 가운데에
+    const card = document.querySelector('#summonOv .card'), ov = document.getElementById('summonOv');
+    if (card && card.offsetWidth) doll.x = V.x + (ov.offsetLeft + card.offsetLeft - r.left) * V.w / r.width / 2;
+  }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
   view = cv.width / V.w;
@@ -1564,7 +1573,7 @@ function hit(x, y, s, part, o) {
     x: x + rand(-24, 24), y: y - 20, t: 0, dur: crit ? 1.1 : 0.75, text: String(dmg), s: fx, crit, vx: crit ? 0 : rand(-30, 30),
   });
 
-  // ⑨ 인형 반응
+  // ⑨ 캐릭터 반응
   if (tool === 'pot') { doll.hitFace = 1; doll.hitFaceT = [0.45, 0.7, 1.0][fx]; }        // 눈이 뱅글뱅글
   else if (tool === 'band' || tool === 'ball' || tool === 'glove' || tool === 'fist' || tool === 'slap') { doll.hitFace = 0; doll.hitFaceT = fx === 2 ? 0.45 : 0.3; } // > <
   else if (tool === 'scallion' || tool === 'towel') { doll.hitFace = 1; doll.hitFaceT = [0.3, 0.45, 0.65][fx]; }
@@ -3040,30 +3049,37 @@ function drawTexts() {
     ctx.restore();
   }
 }
+const bubbleScale = css => clamp(18 / (26 * Math.max(0.1, css)), 1, 1.7);       // 작은 화면에서도 말풍선 글자가 18px 안팎이 되게
 function drawBubble() {
   if (bubble.t <= 0) return;
   const k = Math.min(1, (bubble.dur - bubble.t) / 0.12), a = Math.min(1, bubble.t / 0.2);
   ctx.save(); ctx.globalAlpha = a;
-  let fz = 26; ctx.font = font(fz);
-  while (ctx.measureText(bubble.text).width + 46 > V.w - 20 && fz > 14) { fz--; ctx.font = font(fz); }
-  const bw = ctx.measureText(bubble.text).width + 46, bh = 58;
-  let wx = doll.x + doll.offX + 122, wy = doll.footY - 352;
-  if (fp.k > 0) { const c = fpCam(); wx = (wx - c.cx) * c.k + c.ax; wy = (wy - c.cy) * c.k + c.ay; wy = Math.max(wy, V.y + (V.h > V.w ? 245 : 125)); }   // 1인칭으로 당겨 봐도 화면 안에
-  if (screen === 'summon') {                                          // 고르는 화면: 머리 위 가운데
-    wx = doll.x - bw / 2; wy = Math.max(V.y + (V.h > V.w ? 90 : 12), doll.footY - 430);
+  const cr = cv.getBoundingClientRect(), css = (cr.width || V.w) / V.w, u = bubbleScale(css), wide = V.w > V.h;
+  let hx = doll.x + doll.offX + 80, hy = doll.footY - 330 * (1 - 0.07 * doll.bow - 0.3 * doll.kneel) - doll.hop;   // 머리 오른쪽 위 (숙이거나 무릎 꿇으면 같이 내려간다)
+  if (fp.k > 0) { const c = fpCam(); hx = (hx - c.cx) * c.k + c.ax; hy = (hy - c.cy) * c.k + c.ay; }
+  const left = V.x + 10; let right = V.x + V.w - 12;
+  if (screen === 'summon') {
+    if (wide) right = Math.min(right, V.x + (document.querySelector('#summonOv .card').getBoundingClientRect().left - cr.left) / css - 8);   // 가로: 고르는 카드에 안 가리게
     const since = performance.now() / 1000 - react.t;
-    if (since < 1.6 && angerIm.complete && angerIm.naturalWidth) {   // 화난 표시가 머리 옆에서 벌떡
+    if (since < 1.6 && angerIm.complete && angerIm.naturalWidth) {   // 화난 표시가 머리 왼쪽 위에서 벌떡
       const z = 62 * (1 + 0.18 * Math.sin(since * 18)) * Math.min(1, since * 10);
-      ctx.drawImage(angerIm, doll.x + 112 - z / 2, doll.footY - headC() - 24 - z / 2, z, z);
+      ctx.drawImage(angerIm, doll.x - 104 - z / 2, doll.footY - headC() - 40 - z / 2, z, z);
     }
   }
-  const bx = Math.max(V.x + 10, Math.min(wx, V.x + V.w - bw - 12)), by = wy;
-  ctx.translate(bx, by + bh + 20); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); ctx.translate(-bx, -(by + bh + 20));
+  let fz = Math.round(26 * u); ctx.font = font(fz);
+  while (ctx.measureText(bubble.text).width + 46 * u > right - left && fz > 14) { fz--; ctx.font = font(fz); }
+  const bw = ctx.measureText(bubble.text).width + 46 * u, bh = 58 * u;
+  const minY = V.y + (screen === 'play' ? V.hudY + (V.w < 700 ? 56 : 44) : (wide ? 8 : 72 / css));   // 게이지·위쪽 단추 아래
+  let bx = hx - (wide ? 28 * u : bw * 0.35), by = hy - 30 * u - bh, tipY = hy;
+  if (by < minY) { by = minY; tipY = Math.max(hy, by + bh + 22 * u); if (wide) bx = hx + 10 * u; }   // 위가 좁으면 머리 옆으로 비켜난다
+  bx = clamp(bx, left, Math.max(left, right - bw));
+  const bc = clamp(hx + 32 * u, bx + 30 * u, bx + bw - 30 * u);
+  ctx.translate(hx, tipY); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); ctx.translate(-hx, -tipY);
   ctx.lineJoin = 'round';
-  const tail = () => { ctx.beginPath(); ctx.moveTo(bx + 24, by + bh - 6); ctx.lineTo(bx - 6, by + bh + 26); ctx.lineTo(bx + 58, by + bh - 6); ctx.closePath(); };
+  const tail = () => { ctx.beginPath(); ctx.moveTo(bc - 18 * u, by + bh - 6); ctx.lineTo(hx, tipY); ctx.lineTo(bc + 18 * u, by + bh - 6); ctx.closePath(); };
   ctx.lineWidth = 10; ctx.strokeStyle = OUT;                         // 말풍선 몸통과 꼬리를 한 덩어리로: 바깥 테두리를 먼저 겹쳐 긋고, 안쪽을 흰색으로 덮는다 (사이에 경계선이 안 남는다)
-  tail(); ctx.stroke(); rr(bx, by, bw, bh, 22); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; tail(); ctx.fill(); rr(bx, by, bw, bh, 22); ctx.fill();
+  tail(); ctx.stroke(); rr(bx, by, bw, bh, 22 * u); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; tail(); ctx.fill(); rr(bx, by, bw, bh, 22 * u); ctx.fill();
   ctx.fillStyle = OUT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = font(fz);
   ctx.fillText(bubble.text, bx + bw / 2, by + bh / 2 + 1);
   ctx.restore();
@@ -3106,8 +3122,11 @@ function drawHud() {
   ctx.restore();
   if (st.started && !st.done && st.toolHits[st.tool] === 0) {         // 고른 도구로 아직 못 맞혔으면 쓰는 법을 알려 준다
     const b = 1 + Math.sin(performance.now() / 180) * 0.04;
-    ctx.save(); ctx.translate(doll.x, V.w < 700 ? V.y + V.hudY + 82 : 118); ctx.scale(b, b);   // 폰: 게이지 바로 밑 (말풍선과 안 겹치게)
-    txt(HINT[st.tool], 0, 0, 28, '#ffffff', 7); ctx.restore();
+    let hy = 118;
+    if (V.w < 700 || cv.clientHeight < 520) { const cr = cv.getBoundingClientRect(); hy = V.y + (document.getElementById('bar').getBoundingClientRect().top - cr.top) * V.w / cr.width - 30; }
+    ctx.font = font(28); const hs = Math.min(28, 28 * (V.w - 28) / ctx.measureText(HINT[st.tool]).width);
+    ctx.save(); ctx.translate(doll.x, hy); ctx.scale(b, b);
+    txt(HINT[st.tool], 0, 0, hs, '#ffffff', 7); ctx.restore();
   }
 }
 
@@ -3173,7 +3192,12 @@ function fpCam() {                              // 지금 카메라: 배율 k, �
   const max = Math.max(1.15, Math.min(1.8, V.w / 300, V.h / 350)), k = (1 + (max - 1) * fp.k) * (1 + 0.07 * fp.punch);
   const cx = doll.x, cy = doll.footY - headC() + 46, lp = (a, b) => a + (b - a) * fp.k;
   let ay = lp(cy, V.y + V.h * 0.44);
-  if (st.tool === 'hammer') ay += Math.max(0, V.h * ((V.w > V.h ? 0.44 : 0.3) - 0.44) + 108 * k) * fp.k + 22 * fp.punch;   // 뿅망치: 정수리 위에 휘두를 자리를 남기고, 찍을 때 화면이 아래로 쿵
+  if (st.tool === 'hammer') ay += Math.max(0, V.h * ((V.w > V.h ? 0.44 : 0.3) - 0.44) + 108 * k) * fp.k;            // 뿅망치: 정수리 위에 휘두를 자리를 남긴다
+  if (V.h > V.w) {                                                                    // 폰 세로: 게이지와 머리 사이에 말풍선 자리
+    const need = V.y + V.hudY + 56 + 88 * bubbleScale((cv.clientWidth || V.w) / V.w) - (doll.footY - 330 - cy) * k;
+    ay += Math.max(0, need - ay) * fp.k;
+  }
+  if (st.tool === 'hammer') ay += 22 * fp.punch;                                      // 찍을 때 화면이 아래로 쿵
   return { k, cx, cy, ax: lp(cx, V.x + V.w / 2), ay };
 }
 /* 뿅망치: 손잡이 쥔 곳(grip)을 축으로 크게 들었다가, 망치 바닥(face)이 정수리를 위에서 쾅 찍는다 (그림 512 칸 좌표, 각도는 도) */
@@ -3347,7 +3371,7 @@ function buildPanel() {
     for (const r of g.rows) { sliders.push(r); html += rowHtml(r, i++); }
     html += '</div></details>';
   }
-  html += '<div class="small">⑨ 인형 반응은 게이지에 따라 저절로 바뀌고, ⑩ 세기 차이는 맨 위 "세기 시험"으로 비교합니다.</div>';
+  html += '<div class="small">⑨ 캐릭터 반응은 게이지에 따라 저절로 바뀌고, ⑩ 세기 차이는 맨 위 "세기 시험"으로 비교합니다.</div>';
   panel.innerHTML = html;
   document.getElementById('bDevClose').addEventListener('click', () => setPanel(false));
 
@@ -3561,7 +3585,7 @@ function saveDoll() {
   memSave = { look: { ...look }, pick: { ...pick } };
   try { localStorage.setItem(DOLL_KEY, JSON.stringify(memSave)); } catch (e) {}
 }
-const sideLayout = () => !window.matchMedia('(max-width: 820px), (orientation: portrait)').matches;
+const sideLayout = () => !window.matchMedia('(orientation: portrait)').matches;
 const $ = id => document.getElementById(id);
 const bounce = () => { doll.wobT = 0; doll.wobAmp = 0.07; };
 
@@ -4579,6 +4603,21 @@ button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 #warp.summon #sumCv { display: block; position: absolute; left: 50%; --s: min(104vh, 170vw); height: calc(var(--s) * .52); width: auto; aspect-ratio: 512 / 775;
   top: calc((100% - var(--s)) * .42 + var(--s) * .17); transform: translateX(-50%); transform-origin: 50% 100%; -webkit-mask-image: linear-gradient(#000 80%, transparent 99%); mask-image: linear-gradient(#000 80%, transparent 99%); }
 #warp.summon .wtx { z-index: 1; }
+/* 고르는 화면: 폰 가로·짧은 폰 */
+@media (orientation: landscape) and (max-width: 950px) {
+  #summonOv.side { position: fixed; inset: 0 0 0 auto; width: 50%; max-height: none; display: flex; justify-content: center; align-items: flex-start; padding: 62px 10px 8px 0; }
+  #summonOv.side .card { width: 100%; max-width: none; max-height: 100%; }
+  #summonOv.side.hidden { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-height: 780px) {
+  #summonOv .card { padding: 6px 10px 8px; }
+  #summonOv h2 { font-size: 18px; margin: 0 0 2px; }
+  #summonOv .small { display: none; }
+  #summonOv .card b { margin: 3px 0 2px; font-size: 13px; }
+  #summonOv .opts { gap: 4px; }
+  #summonOv .opts button { font-size: 12.5px; padding: 5px 4px; }
+  #summonOv .two button, #summonOv .card.wide .two .big { font-size: 13px; padding: 6px 12px; margin-top: 4px; }
+}
 </style>
 </body>
 </html>
