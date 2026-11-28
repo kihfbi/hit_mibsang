@@ -321,7 +321,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">"시작"을 누르면 소리가 켜져요 · 폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2046</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261128-2106</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -1186,7 +1186,7 @@ const OPTS = [
 ];
 const WISHES = ['진심 사과', '무릎 꿇고 빌기', '"네 말이 다 맞았어"', '반성문 낭독'];
 const PLACES = ['사무실', '운동장', '옥상', '복싱실'];
-const DEFAULT_LOOK = { gender: 0, face: 0, hair: 1, hairc: 0, beard: 0, eyes: 7, brow: 0, mouth: 0, deco: 0, prop: 0, outfit: 0, skin: 0, suit: 0, name: '', moles: [] };   // moles 는 [x, y] 목록 (고칠 때는 새 배열로)   // 1~3단계에서 쓰던 기본 인형
+const DEFAULT_LOOK = { gender: 0, face: 0, hair: 1, hairc: 0, beard: 0, eyes: 7, brow: 0, mouth: 0, deco: 0, prop: 0, outfit: 0, skin: 0, suit: 0, name: '', moles: [], boost: 0 };   // moles 는 [x, y] 목록 (고칠 때는 새 배열로)   // 1~3단계에서 쓰던 기본 인형
 const look = { ...DEFAULT_LOOK };
 /* 성별에 따라 고를 수 있는 부품이 달라진다: 여자는 수염이 없고, 머리·옷 목록이 다르다 */
 const ALLOW = {
@@ -1438,6 +1438,7 @@ function buildTools() {
     b.appendChild(im); b.appendChild(nm);
     if (TOOLS[k].place !== undefined) b.title = PLACES[pick.place] + ' 전용 도구';
     b.addEventListener('click', () => { audioOn(); setTool(k); });
+    b.addEventListener('pointerdown', () => { audioOn(); setTool(k); });   // 폰: 휘두른 직후의 탭은 click 이 안 올 때가 있어 누르는 순간 바꾼다
     box.appendChild(b);
   }
   if (!toolsOf(pick.place).includes(st.tool)) st.tool = 'hammer';
@@ -2151,6 +2152,7 @@ function meanScore(L) {
     MEAN[k].forEach((v, i) => { if (k === 'beard' || k === 'prop' ? L[k] >> i & 1 : L[k] === i) n += v; });
   }
   n += Math.min(5, (L.moles || []).length) * 4;      // 점은 하나에 4점, 5개까지
+  n += L.boost || 0;                                 // "밉상력 올리기"로 올린 만큼
   return Math.min(300, n);
 }
 function partBody(stage) {                     // 몸과 팔. 얼굴 앞에 와야 하는 팔은 함수로 돌려준다(머리 다음에 그림)
@@ -3273,8 +3275,9 @@ function draw() {
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
-  update(dt); fpUpdate(dt); draw();
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame);                      // 먼저 다음 장면을 예약한다: 한 번 오류가 나도 게임이 멈추지 않게
+  try { update(dt); fpUpdate(dt); draw(); }
+  catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } ctx.setTransform(1, 0, 0, 1, 0, 0); }
 }
 
 /* =====================================================================
@@ -3524,6 +3527,7 @@ function loadDoll() {
   for (const o of OPTS) { const n = (o.n || o.c).length, v = s.look[o.k]; if (Number.isInteger(v) && v >= 0 && v < (o.multi ? (1 << n) : n)) L[o.k] = v; }
   fixLook(L);
   L.name = String(s.look.name || '').slice(0, 8);
+  L.boost = Math.max(0, Math.min(300, Math.round(+s.look.boost || 0)));
   L.moles = Array.isArray(s.look.moles) ? s.look.moles.filter(m => Array.isArray(m) && m.length === 2 && m.every(v => v >= 0 && v < 512)).slice(0, 10) : [];
   const P = { wish: 0, place: 0 };
   if (s.pick) { if (Number.isInteger(s.pick.wish) && s.pick.wish >= 0 && s.pick.wish < 4) P.wish = s.pick.wish; if (Number.isInteger(s.pick.place) && s.pick.place >= 0 && s.pick.place < 4) P.place = s.pick.place; }
@@ -3599,7 +3603,7 @@ setMkOpen(window.innerWidth >= 900);
 $('btnRand').addEventListener('click', () => {
   audioOn();
   look.gender = Math.random() < 0.5 ? 0 : 1;
-  look.moles = [];
+  look.moles = []; look.boost = 0;
   for (const o of OPTS) {
     if (o.k === 'gender') continue;
     const list = allowedIdx(o, look.gender);
@@ -3875,6 +3879,40 @@ window.__sok = {
 #mk2 .grid .hint b{display:block;color:var(--pop)}
 #mk2 .grid button.wide{grid-column:span 2;aspect-ratio:auto;min-height:52px}
 body.mk2on #makeOv{display:none}
+/* RAGE-BTN: 왼쪽 단추는 위 줄(뒤로·성별) 아래에서 시작 (노치 화면 겹침 방지) + 아래 불꽃 단추 + 잔소리 팡팡 */
+#mk2 .side{top:calc(max(12px,env(safe-area-inset-top)) + 60px);align-items:flex-start;gap:min(10px,1.6cqh)}
+#mk2 .side button{width:58px}
+#mk2 .side .round{width:min(42px,10cqh);height:min(42px,10cqh);font-size:min(18px,4.6cqh)}
+#mk2 .vert{top:calc(max(12px,env(safe-area-inset-top)) + 62px)}
+#mk2 .foot{display:flex;align-items:stretch;gap:6px;margin:0 10px}
+#mk2 .foot .go{flex:1;margin:0}
+#mk2 .foot button.rage{flex:0 0 46%;position:relative;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px 0 4px;background:linear-gradient(#ff7a1f,#e0220f);color:#fff;border-radius:8px;box-shadow:inset 0 0 0 3px #ffdb1f;touch-action:manipulation;user-select:none}
+#mk2 .rage .flame{position:relative;display:block;flex:0 0 auto;width:46px;height:58px;margin-top:-20px;animation:mkFlame .42s ease-in-out infinite alternate;transform-origin:50% 100%}
+#mk2 .rage svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 0 rgba(17,16,20,.35))}
+#mk2 .rage .f1{fill:#ff4d1f;stroke:#111014;stroke-width:4.5;stroke-linejoin:round}
+#mk2 .rage .f2{fill:#ffdb1f}
+#mk2 .rage .flame b{position:absolute;left:0;right:0;bottom:9%;font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-weight:400;font-size:15px;color:#111014}
+#mk2 .rage .lb{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-size:min(5cqw,19px);font-size:18px;white-space:nowrap;text-shadow:-1.5px -1.5px 0 #111014,1.5px -1.5px 0 #111014,-1.5px 1.5px 0 #111014,1.5px 1.5px 0 #111014,0 3px 0 #111014}
+#mk2 .foot button.rage:active{translate:0 3px}
+#mk2 .foot button.rage:active .flame{scale:.86}
+#mk2 .foot button.rage.max{background:linear-gradient(#6b1015,#3c070a)}
+#mk2 .rage.max .f1{fill:#c4121a}
+@media (max-width:350px){#mk2 .rage .lb{font-size:15px}#mk2 .foot .go{font-size:18px}}
+#mk2 .nags{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#mk2 .nag{position:absolute;translate:-50% -50%;rotate:var(--r);width:max-content;max-width:88cqw;padding:26px 34px;text-align:center;filter:drop-shadow(0 8px 0 rgba(17,16,20,.45));animation:mkNag 1.3s cubic-bezier(.2,1.6,.4,1) forwards}
+#mk2 .nag::before,#mk2 .nag::after{content:"";position:absolute;inset:0;background:#111014;
+  clip-path:polygon(0 18%,9% 20%,7% 2%,21% 13%,29% 0,39% 11%,51% 1%,60% 12%,74% 0,78% 14%,95% 5%,91% 24%,100% 36%,92% 49%,100% 66%,89% 72%,95% 96%,77% 86%,69% 100%,58% 88%,46% 99%,37% 87%,22% 100%,19% 84%,3% 93%,9% 71%,0 58%,8% 44%)}
+#mk2 .nag::after{inset:6px 8px;background:var(--bg)}
+#mk2 .nag span{position:relative;z-index:1;display:block;font-size:min(10.5cqw,46px);line-height:1.12;word-break:keep-all;color:var(--fg)}
+#mk2 .nag.c0{--bg:#ffdb1f;--fg:#111014}#mk2 .nag.c1{--bg:#fff;--fg:#e5101c}#mk2 .nag.c2{--bg:#e5101c;--fg:#fff}
+#mk2 .up{position:absolute;right:20px;bottom:calc(min(14cqw,58px) + 26px);font-size:min(10cqw,40px);color:#e5101c;text-shadow:-2px -2px 0 #fff,2px -2px 0 #fff,-2px 2px 0 #fff,2px 2px 0 #fff;animation:mkUp .9s ease-out forwards}
+#mk2 .stage.hit{animation:mkHit .32s ease-out}
+#mk2 .stage.hit .nags{background:radial-gradient(ellipse at center,transparent 45%,rgba(229,16,28,.38));animation:mkRed .5s ease-out forwards}
+@keyframes mkNag{0%{opacity:0;scale:2.6}14%{opacity:1;scale:.9}22%{scale:1.06}30%,78%{opacity:1;scale:1}100%{opacity:0;scale:1.12}}
+@keyframes mkUp{from{opacity:1;translate:0 10px}to{opacity:0;translate:0 -46px}}
+@keyframes mkHit{0%,100%{translate:0 0}20%{translate:-7px 4px}40%{translate:6px -4px}60%{translate:-4px -2px}80%{translate:3px 2px}}
+@keyframes mkRed{from{background-color:rgba(229,16,28,.16)}to{background-color:rgba(229,16,28,0)}}
+@media (prefers-reduced-motion:reduce){#mk2 .nag{opacity:1}}
 </style>
 <div id="mk2">
   <div class="app">
@@ -3893,10 +3931,10 @@ body.mk2on #makeOv{display:none}
       <div class="side">
         <button data-a="rand"><span class="round">🎲</span>랜덤</button>
         <button data-a="photo"><span class="round">📷</span>사진</button>
-        <button data-a="name"><span class="round">✏️</span>이름</button>
         <button data-a="reset"><span class="round">↺</span>처음</button>
       </div>
       <div class="vert" aria-hidden="true"></div>
+      <div class="nags" aria-live="polite"></div>
       <div class="who"><i class="role"></i><b class="big name"></b></div>
       <div class="maxtag big" role="status">밉상력 최대!</div>
       <div class="stat"><i>밉상력</i><b class="big power"></b></div>
@@ -3906,7 +3944,14 @@ body.mk2on #makeOv{display:none}
       <div class="tabs" role="tablist"></div>
       <div class="colors"></div>
       <div class="grid"></div>
-      <button class="go big" data-a="go">소환하기 ▶</button>
+      <div class="foot">
+        <button data-a="rage" class="rage" aria-label="밉상력 올리기">
+          <span class="flame"><svg viewBox="0 0 64 78" aria-hidden="true">
+            <path class="f1" d="M33 3C36 17 52 22 57 38c6 19-6 36-25 36S3 62 6 43c2-11 8-15 11-22 3 5 4 8 7 10C22 19 27 10 33 3Z"/>
+            <path class="f2" d="M32 33c3 9 15 14 14 26-1 8-7 13-14 13s-14-5-14-13c0-7 4-10 6-15 2 3 3 5 5 6-1-7 0-11 3-17Z"/>
+          </svg><b>+30</b></span><span class="lb">밉상력 올리기</span></button>
+        <button class="go big" data-a="go">소환하기 ▶</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3982,6 +4027,7 @@ body.mk2on #makeOv{display:none}
     if (lineG !== g) reroll();
     const pct = meanScore(look), tier = pct >= 300 ? 4 : pct >= 250 ? 3 : pct >= 200 ? 2 : pct >= 150 ? 1 : 0, stage = q('.stage');
     q('.vert').textContent = line; q('.power').textContent = pct + '%'; stage.dataset.tier = tier;
+    const rg = q('.rage'); rg.classList.toggle('max', pct >= 300); rg.querySelector('b').textContent = pct >= 300 ? 'MAX' : '+30';
     if (tier !== 4) stage.classList.remove('boom');
     else if (lastTier !== 4) { stage.classList.remove('boom'); void stage.offsetWidth; stage.classList.add('boom'); setTimeout(() => stage.classList.remove('boom'), 650); }   // 번쩍임은 한 번만, 끝나면 지운다
     lastTier = tier; fitName();
@@ -4005,11 +4051,41 @@ body.mk2on #makeOv{display:none}
     });
   };
   root.querySelectorAll('.gender button').forEach(b => b.onclick = () => { audioOn(); look.gender = +b.dataset.g; fixLook(look); buildMake(); sndPyong(0, 1, false); refreshMake(); });
+  let nagN = 0;
+  function popNag(text, kind, up) {                    // 화면 가운데에 잔소리가 "빵!" 하고 박힌다. kind: 0 보통 / 1 최대 도달 / 2 이미 최대
+    const stage = q('.stage'), box = q('.nags'), el = document.createElement('div');
+    el.className = 'nag big c' + (kind === 2 ? 2 : kind === 1 ? 2 : nagN % 3);
+    const side = nagN++ % 2 ? 1 : -1;
+    el.style.setProperty('--r', (side * (3 + Math.random() * 7)).toFixed(1) + 'deg');
+    el.style.left = 50 + (kind ? 0 : side * (4 + Math.random() * 7)) + '%';
+    el.style.top = (kind ? 64 : 56 + Math.random() * 16) + '%';
+    const t = document.createElement('span'); t.textContent = text; el.append(t); box.append(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => el.remove(), 1300);
+    if (up) { const u = document.createElement('div'); u.className = 'up big'; u.textContent = '+' + up + '%'; box.append(u); setTimeout(() => u.remove(), 900); }
+    stage.classList.remove('hit'); void stage.offsetWidth; stage.classList.add('hit');
+    if (cv.animate) cv.animate([{ scale: 1 }, { scale: 1.13, offset: .25 }, { scale: .97, offset: .6 }, { scale: 1 }], { duration: 320, easing: 'ease-out' });
+    q('.power').animate && q('.power').animate([{ scale: 1.5 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
+    if (ac) {
+      if (!playSfx('stamp', kind ? 2 : 1)) sndPyong(2, 1, false);
+      if (kind !== 2) for (let i = 0, base = look.gender ? 360 : 200; i < 6; i++) {          // "왈왈왈" 잔소리 목소리
+        const f = base * (0.8 + Math.random() * 0.6); tone('sawtooth', f, f * 1.25, f * 0.8, 0.025, 0.075, 0.09, 0.05 + i * 0.075);
+      }
+    }
+    vibrate(kind === 1 ? [70, 40, 120] : 35);
+  }
   const ACT = {
     back: () => goScreen('start'),
     rand: () => { $('btnRand').click(); reroll(); mk2Render(); },
     photo: () => $('btnPhoto').click(),
-    name: () => { const n = prompt('이름을 적어 주세요 (8자까지)', look.name); if (n && n.trim()) { look.name = n.trim().slice(0, 8); mk2Render(); } },
+    rage: () => {                                      // 잔소리 한 번에 밉상력 +30%, 300% 가 끝
+      const before = meanScore(look);
+      if (before >= 300) { popNag('MAX!', 2); return; }
+      look.boost = (look.boost || 0) + Math.min(30, 300 - before);
+      reroll(); mk2Render();
+      const after = meanScore(look);
+      popNag(line, after >= 300 ? 1 : 0, after - before);
+    },
     reset: () => { const n = look.name; Object.assign(look, DEFAULT_LOOK); look.name = n; buildMake(); refreshMake(); },
     go: () => $('btnMade').click(),
   };
@@ -4076,6 +4152,7 @@ body.mk2on #makeOv{display:none}
     { w: ['assets/img/bg_2w.webp', 0.76], t: ['assets/img/bg_2t.webp', 0.72] },
     { w: ['assets/img/bg_3w.webp', 0.62], t: ['assets/img/bg_3t.webp', 0.55] },
   ].map(p => { for (const k in p) { const im = new Image(); im.src = p[k][0]; p[k] = { im, line: p[k][1] }; } return p; });
+  const baseDrawBg = drawBg;                                        // 그림이 아직 안 왔을 때 쓰는 원래 배경
   drawBg = function () {
     const pl = (screen === 'play' || screen === 'summon') ? pick.place : -1;
     const set = BG_ART[Math.max(0, pl)], a = V.h > V.w ? set.t : set.w, im = a.im;
