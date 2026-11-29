@@ -321,7 +321,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">"시작"을 누르면 소리가 켜져요 · 폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-0440</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-0927</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -1079,35 +1079,142 @@ function sndWhoosh() {
   noise(0.32, 1.1, 'bandpass', 350, 3600);
   ping(1568, 0.22, 0.14, 0.16); ping(2349, 0.2, 0.1, 0.2);
 }
-/* 소환진이 열리는 소리: 낮은 "웅—"과 바람이 점점 커지며 올라가고, 반짝이가 하나씩 켜진다. len = 길이(초) */
-function sndSummon(len) {
+/* ---- 전환 소리 3가지 ① 이름 → 꾸미기(밝은 마법) ② 꾸미기 → 소원 고르기(깊은 소환) ③ 혼내러 가기(결투 시작) ---- */
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);                 // 건반 번호 → 높낮이
+let verbNode = null;
+function verb() {                                                 // 울림(메아리 방): 마법 느낌을 낸다
+  if (verbNode && verbNode.context === ac) return verbNode;
+  const n = Math.round(ac.sampleRate * 1.6), ir = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+  const v = ac.createConvolver(), g = ac.createGain();
+  v.buffer = ir; g.gain.value = 0.5; v.connect(g); g.connect(master);
+  return (verbNode = v);
+}
+/* 음 하나를 원하는 곳(out)에: 시작 때(t) att초 동안 커지고 dur초에 사라진다. f1 이 있으면 높낮이가 미끄러진다 */
+function voice(out, t, type, f0, f1, att, dur, vol, cut) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + att);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  if (cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; o.connect(f); f.connect(g); }
+  else o.connect(g);
+  g.connect(out); o.start(t); o.stop(t + dur + 0.03);
+}
+function hiss(out, t, ftype, f0, f1, att, dur, vol, q) {          // 바람·심벌 같은 잡음
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = noiseBuf; n.loop = true; f.type = ftype; f.Q.value = q || 1;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + att);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.03);
+}
+/* ① 마법 소환: 하프를 훑어 올라가는 반짝임 + 맑은 바람. len = 길이(초) */
+function sndMagicA(len) {
   if (!ac) return;
-  const t = ac.currentTime;
-  const swell = (src, out, vol) => {                     // 서서히 커졌다가 끝에서 꺼진다
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + len * 0.85);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    out.connect(g); g.connect(master); src.start(t); src.stop(t + len + 0.02);
-  };
-  [['sine', 70, 220, 0.4], ['triangle', 140, 880, 0.14]].forEach(([type, f0, f1, vol]) => {
-    const o = ac.createOscillator(); o.type = type;
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
-    swell(o, o, vol);
+  const t = ac.currentTime, r = verb();
+  [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96].forEach((m, i) => {
+    const at = t + i * len * 0.082;
+    voice(master, at, 'sine', hz(m), 0, 0.008, 0.38, 0.27); voice(r, at, 'sine', hz(m), 0, 0.008, 0.45, 0.28);
+    voice(r, at + 0.03, 'triangle', hz(m + 12), 0, 0.008, 0.22, 0.1);
   });
-  const n = ac.createBufferSource(), f = ac.createBiquadFilter();
-  n.buffer = noiseBuf; n.loop = true; f.type = 'bandpass'; f.Q.value = 1.4;
-  f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(4200, t + len);
-  n.connect(f); swell(n, f, 0.3);
-  for (let i = 0; i < 7; i++) ping(880 * Math.pow(2, i * 3 / 12), 0.28, 0.06, len * (0.15 + i * 0.11));
+  [60, 67, 76].forEach(m => voice(r, t, 'sine', hz(m), 0, len * 0.8, len + 0.15, 0.18));
+  hiss(r, t, 'bandpass', 1800, 8000, len * 0.85, len + 0.05, 0.45, 1.6);
 }
-/* "짠!" 나타남: 낮은 "쿵" + 퍼지는 반짝임 */
-function sndAppear() {
+function sndPopA() {                                              // "펑! 뾰로롱" 짠 하고 나타남
   if (!ac) return;
-  tone('sine', 150, 80, 40, 0.02, 0.45, 0.6);
-  noise(0.35, 0.22, 'lowpass', 5000, 300);
-  [1047, 1319, 1568, 2093].forEach((f, i) => ping(f, 0.6 - i * 0.07, 0.08, 0.03 + i * 0.035));
+  const t = ac.currentTime, r = verb();
+  hiss(master, t, 'lowpass', 6000, 300, 0.005, 0.3, 0.35);
+  voice(master, t, 'sine', 220, 70, 0.006, 0.3, 0.4);
+  [84, 88, 91, 96].forEach((m, i) => { voice(master, t + i * 0.045, 'sine', hz(m), 0, 0.005, 0.5, 0.11); voice(r, t + i * 0.045, 'sine', hz(m), 0, 0.005, 0.8, 0.13); });
 }
+/* ② 깊은 소환: 낮게 우는 소리가 차오르고 종이 하나씩 높아진다 (①과 비슷하지만 어둡고 묵직하게) */
+function sndMagicB(len) {
+  if (!ac) return;
+  const t = ac.currentTime, r = verb();
+  [[45, 0], [45, 0.6], [52, -0.4]].forEach(([m, d]) => voice(master, t, 'sawtooth', hz(m) + d, hz(m + 12) + d, len * 0.85, len + 0.1, 0.12, 700));
+  voice(master, t, 'sine', 55, 110, len * 0.8, len + 0.1, 0.3);
+  [57, 60, 64, 69, 72, 76].forEach((m, i) => {
+    const at = t + len * (0.08 + i * 0.145);
+    voice(r, at, 'sine', hz(m), 0, 0.006, 0.7, 0.2); voice(r, at, 'sine', hz(m) * 2.76, 0, 0.006, 0.35, 0.07);
+    voice(master, at, 'sine', hz(m), 0, 0.006, 0.4, 0.08);
+  });
+  hiss(r, t, 'bandpass', 300, 2200, len * 0.85, len + 0.05, 0.3, 3);
+}
+function sndPopB() {                                              // "두웅—" 큰 징이 울리며 나타남
+  if (!ac) return;
+  const t = ac.currentTime, r = verb();
+  [[1, 0.4, 1.3], [1.48, 0.2, 1.0], [2.09, 0.14, 0.8], [2.76, 0.1, 0.6], [4.07, 0.06, 0.4]].forEach(([k, v, d]) => {
+    voice(master, t, 'sine', 98 * k, 0, 0.006, d, v * 0.8); voice(r, t, 'sine', 98 * k * 1.004, 0, 0.006, d, v * 0.6);
+  });
+  hiss(master, t, 'lowpass', 1800, 150, 0.004, 0.35, 0.35);
+  [93, 88, 84, 81].forEach((m, i) => voice(r, t + 0.12 + i * 0.07, 'sine', hz(m), 0, 0.006, 0.45, 0.07));
+}
+/* ③ 혼내러 가기: 북 "둥, 둥, 두둥—" 점점 빨라지다가 심벌과 나팔 "챙—!" */
+function sndBattle() {
+  if (!ac) return;
+  const t = ac.currentTime, r = verb();
+  [[0, 0.32], [0.24, 0.4], [0.42, 0.48], [0.56, 0.65]].forEach(([at, v]) => {
+    voice(master, t + at, 'sine', 140, 48, 0.004, 0.3, v);
+    hiss(master, t + at, 'lowpass', 900, 120, 0.003, 0.12, v * 0.6);
+    voice(r, t + at, 'sine', 110, 55, 0.004, 0.25, v * 0.35);
+  });
+  const c = t + 0.56;
+  hiss(master, c, 'highpass', 5000, 7000, 0.004, 0.9, 0.28); hiss(r, c, 'bandpass', 8000, 5000, 0.004, 0.9, 0.2);
+  [57, 64, 69, 72].forEach(m => { voice(master, c, 'sawtooth', hz(m), 0, 0.03, 0.6, 0.08, 2200); voice(r, c, 'sawtooth', hz(m) * 1.005, 0, 0.03, 0.55, 0.05, 1800); });
+}
+
+/* ---- 배경음악: 때리는 화면에서만. 음원 파일 없이 직접 연주하고(저작권 걱정 없음), 장소마다 빠르기·높낮이가 다르다 ---- */
+const BGM_VOL = 0.36;                                             // 배경음악 크기 (타격 소리보다 뒤에 깔리게)
+const BGM_FADE = 2.8;                                             // 사라지는 데 걸리는 시간(초)
+const BGM_PLACE = [{ bpm: 112, key: 0 }, { bpm: 122, key: 2 }, { bpm: 100, key: -3 }, { bpm: 132, key: -2 }];   // 사무실 · 운동장 · 옥상 · 복싱실
+const BGM_CHORD = { Am: [45, 57, 60, 64], F: [41, 57, 60, 65], G: [43, 55, 59, 62], E: [40, 56, 59, 64], Dm: [38, 57, 62, 65], C: [36, 55, 60, 64] };   // [베이스, 화음 세 음]
+const BGM_BARS = [                                                // 한 마디 = 8칸. [화음, 가락(0 = 쉼)]
+  ['Am', [69, 0, 72, 76, 0, 74, 72, 0]], ['Am', [71, 72, 0, 69, 0, 0, 64, 0]], ['F', [65, 0, 69, 72, 0, 74, 72, 0]], ['G', [71, 0, 74, 71, 0, 67, 0, 0]],
+  ['Am', [69, 0, 72, 76, 0, 79, 76, 0]], ['Am', [81, 0, 76, 0, 72, 74, 76, 0]], ['F', [77, 76, 74, 0, 72, 0, 69, 0]], ['E', [68, 0, 71, 0, 76, 0, 0, 0]],
+  ['Dm', [74, 0, 77, 0, 81, 0, 77, 0]], ['G', [79, 0, 74, 0, 71, 74, 0, 0]], ['C', [72, 0, 76, 0, 79, 0, 76, 0]], ['F', [77, 0, 72, 0, 69, 72, 0, 0]],
+  ['Dm', [74, 74, 0, 77, 0, 76, 74, 0]], ['E', [76, 0, 71, 0, 68, 0, 71, 0]], ['Am', [69, 72, 76, 81, 0, 76, 0, 0]], ['E', [80, 0, 0, 76, 0, 71, 0, 0]],
+];
+let bgm = null;
+function bgmStep(b, i, t) {                                       // i번째 칸의 악기들을 t 시각에 연주
+  const bar = (i >> 3) % BGM_BARS.length, s = i % 8, [name, tune] = BGM_BARS[bar], c = BGM_CHORD[name], k = b.key, out = b.out, e = b.eighth;
+  if (s === 0 || s === 4) voice(out, t, 'sine', 130, 45, 0.004, 0.16, 0.55);                                   // 큰북
+  if (s === 2 || s === 6) { hiss(out, t, 'bandpass', 1900, 1500, 0.003, 0.12, 0.3, 0.8); voice(out, t, 'triangle', 190, 130, 0.003, 0.08, 0.12); }   // 작은북
+  if (bar % 8 === 7 && s >= 5) hiss(out, t + e / 2, 'bandpass', 2100, 1700, 0.003, 0.08, 0.2, 0.8);              // 여덟 마디마다 "두구두구"
+  hiss(out, t, 'highpass', 8000, 8000, 0.002, s % 2 ? 0.06 : 0.03, s % 2 ? 0.11 : 0.06);                         // 챱챱
+  const low = [0, null, 7, null, 12, null, 7, 10][s];                                                           // 통통 튀는 베이스
+  if (low !== null) voice(out, t, 'triangle', hz(c[0] + k + low), 0, 0.006, e * 1.6, 0.42, 900);
+  if (s === 2 || s === 6) c.slice(1).forEach(m => voice(out, t, 'square', hz(m + k), 0, 0.006, e * 0.8, 0.045, 1600));   // 엇박 화음 "짠"
+  const m = tune[s];
+  if (m) { voice(out, t, 'sine', hz(m + k), 0, 0.004, 0.34, 0.24); voice(out, t, 'sine', hz(m + k) * 3.93, 0, 0.003, 0.07, 0.07); }   // 나무 실로폰 가락
+}
+function bgmStart(delay) {
+  if (!ac) return;
+  bgmStop(0.3);
+  const p = BGM_PLACE[pick.place] || BGM_PLACE[0], now = ac.currentTime, t0 = now + (delay || 0), out = ac.createGain();
+  out.gain.setValueAtTime(0.0001, now); out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(BGM_VOL, t0 + 1.2);
+  out.connect(master);                                            // 큰 소리 조절을 거치므로 "소리 꺼짐"이면 같이 꺼진다
+  const b = { out, i: 0, next: t0, eighth: 30 / p.bpm, key: p.key, timer: 0 };
+  const pump = () => {                                            // 0.35초 앞까지 미리 예약해 둔다
+    if (b.next < ac.currentTime) b.next = ac.currentTime + 0.05;  // 늦었으면 밀린 것을 몰아 치지 않는다
+    while (b.next < ac.currentTime + 0.35) { bgmStep(b, b.i, b.next + (b.i % 2 ? b.eighth * 0.12 : 0)); b.next += b.eighth; b.i++; }
+  };
+  bgm = b; pump(); b.timer = setInterval(pump, 100);
+}
+function bgmStop(fade) {                                          // 뚝 끊지 않고 천천히 줄인 뒤 멈춘다 (줄어드는 동안에도 연주는 이어진다)
+  const b = bgm;
+  if (!b) return;
+  bgm = null;
+  const f = fade === undefined ? BGM_FADE : fade, t = ac.currentTime, g = b.out.gain, v = Math.max(0.0001, g.value);
+  g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0.0001, t + f);
+  setTimeout(() => { clearInterval(b.timer); b.out.disconnect(); }, f * 1000 + 150);
+}
+document.addEventListener('visibilitychange', () => {             // 다른 앱·탭으로 가면 소리를 멈추고, 돌아오면 이어서
+  if (!ac) return;
+  if (document.hidden) ac.suspend(); else ac.resume();
+});
 
 /* =====================================================================
    4. 화면과 상태
@@ -1269,7 +1376,13 @@ function resetRound() {
   document.getElementById('endOv').classList.add('hidden');
   say(0);
 }
+const INTRO_LINE = '여긴 어디야!! 누가 나 불렀어!!';
+function introSay() {                            // 불려 나오자마자 첫마디, 끝나면 원래 하던 첫마디가 이어진다
+  st.after = bubble.text;
+  bubble.text = INTRO_LINE; bubble.t = bubble.dur = 2.4; st.nextTalk = 12;
+}
 function say(stage) {
+  st.after = null;
   const list = LINES[stage];
   bubble.text = list[st.lineIdx[stage] % list.length];
   st.lineIdx[stage]++;
@@ -1635,7 +1748,7 @@ function afterSlow() { setTimeout(startApology, 250); }
 function startApology() {
   if (!st.done || ap.on || ap.leave) return;
   ap.on = true; ap.t = 0; ap.ding = false; ap.kind = pick.wish; ap.dur = AP_DURS[ap.kind]; ap.page = -1;
-  doll.stage = 4; doll.hitFaceT = 0;
+  doll.stage = 4; doll.hitFaceT = 0; st.after = null;
   if (ap.kind !== 3) { bubble.text = AP_LINES[ap.kind]; bubble.t = bubble.dur = ap.dur - 1.6; }
   else bubble.t = 0;
   sndFanfare();
@@ -1803,6 +1916,7 @@ function update(dtReal) {
   for (const b of bursts) b.t += dtW;
   bursts = bursts.filter(b => b.t < b.dur);
   if (bubble.t > 0) bubble.t -= dtW;
+  else if (st.after) { bubble.text = st.after; st.after = null; bubble.t = bubble.dur = 2; }
 
   // 사과 장면: 0.8초 서 있다가 → 1초 동안 깊이 숙이고 → 3초 버틴 뒤 → 1초 동안 일어난다 → 결과표
   if (ap.on) {
@@ -3620,6 +3734,7 @@ const bounce = () => { doll.wobT = 0; doll.wobAmp = 0.07; };
 
 function setScreen(n) {
   screen = n; document.body.dataset.scr = n;
+  if (n !== 'play') bgmStop();
   for (const [id, s] of [['startOv', 'start'], ['makeOv', 'make'], ['summonOv', 'summon']]) $(id).classList.toggle('hidden', s !== n);
   $('tools').style.visibility = n === 'play' ? '' : 'hidden';
   doll.x = (n === 'make' || n === 'summon') && sideLayout() ? 250 : 430;     // 넓은 화면에서는 인형이 왼쪽으로 비켜 카드가 안 가린다
@@ -3698,15 +3813,15 @@ function summonWarp(name, mid) {                          // 소환 장면: 검�
   const w = $('warp');
   if (w.classList.contains('summon')) return;             // 두 번 눌러도 한 번만 (이름 불러오기 막이 걷히는 중에 눌러도 시작한다)
   const src = partsOn && window.mk2Portrait ? window.mk2Portrait() : null;
-  if (!src || matchMedia('(prefers-reduced-motion: reduce)').matches) { sndAppear(); mid(); return; }
+  if (!src || matchMedia('(prefers-reduced-motion: reduce)').matches) { sndPopB(); mid(); return; }
   const c = $('sumCv'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0);
   w.getAnimations({ subtree: true }).forEach(a => a.cancel());
   w.classList.remove('done'); w.classList.add('summon'); w.style.display = 'grid';
   const tx = w.querySelector('.wtx'), bar = w.querySelector('.wbar i');
-  sndSummon(1.85);
+  sndMagicB(1.85);
   tx.textContent = '소환진에 「' + name + '」 새기는 중';
   setTimeout(() => { tx.textContent = '「' + name + '」의 모습이 떠오른다…'; }, 850);
-  setTimeout(() => { tx.textContent = '「' + name + '」 소환 완료!'; w.classList.add('done'); sndAppear(); }, 1850);
+  setTimeout(() => { tx.textContent = '「' + name + '」 소환 완료!'; w.classList.add('done'); sndPopB(); }, 1850);
   if (bar) bar.animate([{ width: '4%' }, { width: '48%', offset: 0.45 }, { width: '66%', offset: 0.72 }, { width: '100%' }], { duration: 1600, delay: 250, easing: 'ease-in-out', fill: 'both' });
   w.animate([{ clipPath: 'circle(0% at 75% 94%)' }, { clipPath: 'circle(150% at 75% 94%)' }], { duration: 420, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
   const pose = (y, k) => 'translateX(-50%) translateY(' + y + '%) scale(' + k + ')';
@@ -3762,7 +3877,8 @@ $('btnBack').addEventListener('click', () => { audioOn(); sndWhoosh(); setScreen
 $('btnSummon').addEventListener('click', () => {            // 불러내기 → 때리기
   audioOn(); saveDoll();
   setScreen('play'); st.started = true; resetRound(); buildTools();
-  sndAppear();
+  introSay();
+  sndBattle(); bgmStart(1.3);
 });
 
 /* 시작 */
@@ -3777,12 +3893,12 @@ function warp(name, mid) {                               // 화면 넘김 연출
   const w = $('warp');
   if (w.style.display === 'grid') return;                // 두 번 눌러도 한 번만
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { sndWhoosh(); mid(); return; }
-  sndSummon(1.45);
+  sndMagicA(1.45);
   w.getAnimations({ subtree: true }).forEach(a => a.cancel()); w.classList.remove('summon');
   const b = $('btnStart').getBoundingClientRect(), at = (b.x + b.width / 2) + 'px ' + (b.y + b.height / 2) + 'px';
   const tx = w.querySelector('.wtx'); tx.textContent = '밉상 명부에서 「' + name + '」 찾는 중';
   setTimeout(() => { tx.textContent = '얄미운 표정 불러오는 중'; }, 750);
-  setTimeout(() => { tx.textContent = '「' + name + '」 나타났다!'; w.classList.add('done'); sndAppear(); }, 1450);
+  setTimeout(() => { tx.textContent = '「' + name + '」 나타났다!'; w.classList.add('done'); sndPopA(); }, 1450);
   w.classList.remove('done'); const bar = w.querySelector('.wbar i'); if (bar) bar.animate([{ width: '4%' }, { width: '46%', offset: 0.45 }, { width: '62%', offset: 0.7 }, { width: '100%' }], { duration: 1500, delay: 250, easing: 'ease-in-out', fill: 'both' });
   w.style.display = 'grid';
   w.animate([{ clipPath: 'circle(0% at ' + at + ')' }, { clipPath: 'circle(150% at ' + at + ')' }], { duration: 450, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' });
@@ -3807,6 +3923,7 @@ document.getElementById('btnForgive').addEventListener('click', () => {         
   audioOn();
   document.getElementById('endOv').classList.add('hidden');
   ap.leave = true; ap.lt = 0;
+  bgmStop();
   bubble.text = '감사합니다…!'; bubble.t = bubble.dur = 1.6;
   sndDing(1);
 });
