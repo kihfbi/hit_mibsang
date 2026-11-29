@@ -334,7 +334,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1044</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1055</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -1440,13 +1440,24 @@ const ALLOW = {
   deco:   g => g ? [0, 1, 2, 5, 6, 7] : [0, 1, 2, 6, 7],            // 다크서클·점 장식은 뺌 (점은 직접 찍는다). 볼터치는 여자만
 };
 function allowedIdx(o, g) { return ALLOW[o.k] ? ALLOW[o.k](g) : (o.n || o.c).map((_, i) => i); }
+// 같은 자리에 쓰는 소품은 하나만: 안경류 / 머리에 쓰는 것 / 귀걸이 / 모자·머리띠와 꽃핀. 앞에 있는 것이 우선
+const PROP_SPOTS = [[1, 9, 8, 0], [10, 7, 4, 2], [6, 3], [10, 7, 4, 5]];
+function onePerSpot(m, keep) {                                    // keep = 방금 고른 것 (있으면 그것이 남는다)
+  for (const g of PROP_SPOTS) {
+    const on = g.filter(i => m >> i & 1);
+    if (on.length < 2) continue;
+    const win = on.includes(keep) ? keep : on[0];
+    for (const i of on) if (i !== win) m &= ~(1 << i);
+  }
+  return m;
+}
 function fixLook(L) {                                             // 성별에 안 맞는 부품이면 맞는 것으로 바꾼다
   const g = L.gender ? 1 : 0;
   if (!ALLOW.hair(g).includes(L.hair)) L.hair = g ? 3 : 1;
   if (!ALLOW.outfit(g).includes(L.outfit)) L.outfit = ALLOW.outfit(g)[0];
   if (g) L.beard = 0;
   if (!ALLOW.deco(g).includes(L.deco)) L.deco = 0;
-  L.prop &= ALLOW.prop(g).reduce((m, i) => m | 1 << i, 0);        // 여자 전용 소품은 남자에게서 뺀다
+  L.prop = onePerSpot(L.prop & ALLOW.prop(g).reduce((m, i) => m | 1 << i, 0));        // 여자 전용 소품은 남자에게서 뺀다
 }
 const optC = k => OPTS.find(o => o.k === k).c;                  // 색 고르기 항목의 색 목록
 const hairHex = () => optC('hairc')[look.hairc];
@@ -3904,7 +3915,7 @@ function buildMake() {
       if (o.c) { b.className = 'sw'; b.style.background = v; b.title = o.t + ' ' + (i + 1); } else b.textContent = v;
       b.addEventListener('click', () => {
         audioOn();
-        if (o.multi) look[o.k] ^= (1 << i); else look[o.k] = i;
+        if (o.multi) { look[o.k] ^= (1 << i); if (o.k === 'prop') look.prop = onePerSpot(look.prop, i); } else look[o.k] = i;
         if (o.k === 'gender') { fixLook(look); buildMake(); }
         bounce(); sndClick(); refreshMake();
       });
@@ -4050,7 +4061,7 @@ $('nameIn').addEventListener('input', () => { $('nameErr').innerHTML = '&nbsp;';
 $('btnRedo').addEventListener('click', () => {             // 저장된 인형을 바로 불러내기 화면으로 (기획: 시작 → 3번)
   audioOn();
   const s = loadDoll(); if (!s) return;
-  Object.assign(look, s.look); Object.assign(pick, s.pick);
+  Object.assign(look, s.look); fixLook(look); Object.assign(pick, s.pick);
   sndWhoosh(); setScreen('summon');
 });
 $('btnAgain').addEventListener('click', () => { audioOn(); sndWhoosh(); setScreen('summon'); });   // 아직 멀었다: 같은 인형으로 불러내기 화면, 게이지는 0부터
@@ -4458,7 +4469,7 @@ body.mk2on #makeOv{display:none}
     allowedIdx(o, g).forEach(i => {
       const art = tab !== 'hair' ? '' : i < 12 ? '<span class="hair" style="background-position:' + (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) / 2 * 100 + '%"></span>' : '<span class="hair" style="background:url(' + hairThumb(i) + ') center/contain no-repeat"></span>';
       btn(gr, { 'aria-pressed': o.multi ? !!(look[tab] & (1 << i)) : look[tab] === i, class: art ? '' : 'text' }, art + '<span>' + o.n[i] + '</span>', () => {
-        if (o.multi) look[tab] ^= (1 << i); else look[tab] = i;
+        if (o.multi) { look[tab] ^= (1 << i); if (tab === 'prop') look.prop = onePerSpot(look.prop, i); } else look[tab] = i;
         sndClick(); mk2Render();
       });
     });
