@@ -334,7 +334,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1055</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1123</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -693,6 +693,7 @@ function audioOn() {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // 아이폰: 무음 상태에서도 게임 소리가 나게
       ac = new AC();
       master = ac.createGain();
       const comp = ac.createDynamicsCompressor();
@@ -707,10 +708,13 @@ function audioOn() {
       loadFiles();                              // 박아 넣은 소리 파일을 풀어 둔다
       loadVoices();
     }
-    if (ac.state === 'suspended') ac.resume();
+    wakeAudio();
     applyVolume();
   } catch (e) { ac = null; }
 }
+function wakeAudio() { if (ac && ac.state !== 'running' && ac.state !== 'closed') { const p = ac.resume(); if (p) p.catch(() => {}); } }
+// 어디를 눌러도 멈춘 소리를 다시 켠다
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (!document.hidden) wakeAudio(); }, true);
 function applyVolume() {
   if (master) master.gain.value = muted ? 0 : cfg.master * vol.s / 100;
   if (music) music.gain.value = muted ? 0 : cfg.master * vol.m / 100;
@@ -1332,7 +1336,7 @@ function sndVictory() {                                           // "빠바밤�
 
 document.addEventListener('visibilitychange', () => {             // 다른 앱·탭으로 가면 소리를 멈추고, 돌아오면 이어서
   if (!ac) return;
-  if (document.hidden) ac.suspend(); else ac.resume();
+  if (document.hidden) ac.suspend(); else wakeAudio();
 });
 
 /* =====================================================================
