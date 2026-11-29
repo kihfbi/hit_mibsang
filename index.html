@@ -334,7 +334,7 @@
       <button id="btnRedo" class="kbtn wood hidden">그 녀석 다시 부르기</button>
       <p class="small">폰은 가로로 돌리면 더 크게 보여요</p>
     </div>
-    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1123</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
+    <div class="ver">v0.6.0 beta &nbsp;·&nbsp; build <span id="buildId">20261129-1443</span> &nbsp;·&nbsp; &copy; SY INHOVATION</div>
   </div>
 
   <div id="warp" aria-hidden="true"><div class="ring"></div><canvas id="sumCv" width="512" height="775"></canvas><div class="wtx"></div><div class="wbar"><i></i></div></div>
@@ -1105,7 +1105,7 @@ function sndWhoosh() {
   noise(0.32, 1.1, 'bandpass', 350, 3600);
   ping(1568, 0.22, 0.14, 0.16); ping(2349, 0.2, 0.1, 0.2);
 }
-/* ---- 전환 소리 3가지 ① 이름 → 꾸미기(밝은 마법) ② 꾸미기 → 소원 고르기(깊은 소환) ③ 혼내러 가기(결투 시작) ---- */
+/* ---- 전환 소리 3가지 ① 이름 → 꾸미기(밝은 마법) ② 꾸미기 → 소원 고르기(음산한 소환) ③ 혼내러 가기(결투 시작) ---- */
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);                 // 건반 번호 → 높낮이
 let verbNode = null;
 function verb() {                                                 // 울림(메아리 방): 마법 느낌을 낸다
@@ -1156,27 +1156,71 @@ function sndPopA() {                                              // "펑! 뾰�
   voice(master, t, 'sine', 220, 70, 0.006, 0.3, 0.4);
   [84, 88, 91, 96].forEach((m, i) => { voice(master, t + i * 0.045, 'sine', hz(m), 0, 0.005, 0.5, 0.11); voice(r, t + i * 0.045, 'sine', hz(m), 0, 0.005, 0.8, 0.13); });
 }
-/* ② 깊은 소환: 낮게 우는 소리가 차오르고 종이 하나씩 높아진다 (①과 비슷하지만 어둡고 묵직하게) */
+/* ② 음산한 소환: 땅이 울리고, 어긋난 합창과 속삭임 위로 북이 점점 빨라지다 빨려 들어간다 (반짝 소리 없음) */
+let darkVerbNode = null;
+function darkVerb() {                                             // 길고 어두운 울림(동굴)
+  if (darkVerbNode && darkVerbNode.context === ac) return darkVerbNode;
+  const n = Math.round(ac.sampleRate * 3.2), ir = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let p = 0; for (let i = 0; i < n; i++) { p += 0.22 * (Math.random() * 2 - 1 - p); d[i] = p * 2.4 * Math.pow(1 - i / n, 2.2); } }
+  const v = ac.createConvolver(), g = ac.createGain();
+  v.buffer = ir; g.gain.value = 0.6; v.connect(g); g.connect(master);
+  return (darkVerbNode = v);
+}
+function wobble(param, t, dur, rate, depth) {                     // 값을 천천히 흔든다(떨림)
+  const l = ac.createOscillator(), g = ac.createGain();
+  l.frequency.value = rate; g.gain.value = depth; l.connect(g); g.connect(param); l.start(t); l.stop(t + dur);
+}
+function duckBgm(sec) {                                           // 소환하는 동안 배경음악을 낮춘다
+  if (!bgm) return;
+  const t = ac.currentTime, g = bgm.out.gain, full = BGM_VOL[bgm.mode];
+  g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t);
+  g.linearRampToValueAtTime(full * 0.18, t + 0.25); g.setValueAtTime(full * 0.18, t + sec); g.linearRampToValueAtTime(full, t + sec + 1.1);
+}
 function sndMagicB(len) {
   if (!ac) return;
-  const t = ac.currentTime, r = verb();
-  [[45, 0], [45, 0.6], [52, -0.4]].forEach(([m, d]) => voice(master, t, 'sawtooth', hz(m) + d, hz(m + 12) + d, len * 0.85, len + 0.1, 0.12, 700));
-  voice(master, t, 'sine', 55, 110, len * 0.8, len + 0.1, 0.3);
-  [57, 60, 64, 69, 72, 76].forEach((m, i) => {
-    const at = t + len * (0.08 + i * 0.145);
-    voice(r, at, 'sine', hz(m), 0, 0.006, 0.7, 0.2); voice(r, at, 'sine', hz(m) * 2.76, 0, 0.006, 0.35, 0.07);
-    voice(master, at, 'sine', hz(m), 0, 0.006, 0.4, 0.08);
+  const t = ac.currentTime, r = darkVerb(), end = len + 0.04;
+  duckBgm(len + 1.2);
+  // 땅울림: 서로 살짝 어긋난 낮은 음 두 개가 웅웅거린다
+  voice(master, t, 'sine', 55, 41, len * 0.3, end, 0.4); voice(master, t, 'sine', 58, 44, len * 0.4, end, 0.3);
+  [[38, 0], [38, 0.9], [44, -0.5]].forEach(([m, d]) => voice(master, t, 'sawtooth', hz(m) + d, hz(m - 1) + d, len * 0.4, end, 0.16, 420));
+  // 귀신 합창: 반음·감5도로 부딪히는 "우우우"
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.2;
+  f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(900, t + end);
+  f.connect(master); f.connect(r);
+  [50, 51, 56, 62].forEach((m, i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(hz(m), t); o.frequency.exponentialRampToValueAtTime(hz(m - (i % 2 ? 1 : 2)), t + end);
+    wobble(o.frequency, t, end, 4.3 + i * 0.7, hz(m) * 0.014);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + len * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + end + 0.25);
+    o.connect(g); g.connect(f); o.start(t); o.stop(t + end + 0.3);
   });
-  hiss(r, t, 'bandpass', 300, 2200, len * 0.85, len + 0.05, 0.3, 3);
+  // 속삭임: 떨리는 바람 소리
+  const w = ac.createGain(); w.gain.value = 0.55; w.connect(r); w.connect(master); wobble(w.gain, t, end + 0.1, 7.5, 0.45);
+  hiss(w, t, 'bandpass', 2600, 1100, len * 0.35, end, 0.26, 6);
+  // 멀리서 흐느끼듯 올라가는 소리
+  const moan = ac.createOscillator(), mg = ac.createGain();
+  moan.type = 'sine'; moan.frequency.setValueAtTime(196, t + 0.25); moan.frequency.exponentialRampToValueAtTime(415, t + end);
+  wobble(moan.frequency, t + 0.25, len, 5.5, 11);
+  mg.gain.setValueAtTime(0.0001, t + 0.25); mg.gain.exponentialRampToValueAtTime(0.09, t + len * 0.75); mg.gain.exponentialRampToValueAtTime(0.0001, t + end);
+  moan.connect(mg); mg.connect(r); mg.connect(master); moan.start(t + 0.25); moan.stop(t + end + 0.05);
+  // 의식의 북: 점점 빨라진다
+  [0.02, 0.3, 0.54, 0.72, 0.85, 0.93].forEach((k, i) => {
+    const at = t + len * k, v = 0.22 + i * 0.045;
+    voice(master, at, 'sine', 120, 42, 0.005, 0.3, v); voice(r, at, 'sine', 96, 44, 0.005, 0.35, v * 0.7);
+    hiss(master, at, 'lowpass', 600, 90, 0.003, 0.12, v * 0.5);
+  });
+  // 빨려 들어가는 소리: 터지기 직전까지 커졌다가 뚝 끊긴다
+  hiss(master, t + len * 0.45, 'bandpass', 220, 3200, len * 0.52, len * 0.55, 0.42, 1.2);
 }
-function sndPopB() {                                              // "두웅—" 큰 징이 울리며 나타남
+function sndPopB(at) {                                            // "쿠우웅—" 문이 열리며 무언가 올라온다
   if (!ac) return;
-  const t = ac.currentTime, r = verb();
-  [[1, 0.4, 1.3], [1.48, 0.2, 1.0], [2.09, 0.14, 0.8], [2.76, 0.1, 0.6], [4.07, 0.06, 0.4]].forEach(([k, v, d]) => {
-    voice(master, t, 'sine', 98 * k, 0, 0.006, d, v * 0.8); voice(r, t, 'sine', 98 * k * 1.004, 0, 0.006, d, v * 0.6);
+  const t = ac.currentTime + (at || 0), r = darkVerb();
+  voice(master, t, 'sine', 95, 28, 0.004, 1.3, 0.55);
+  [[1, 0.3, 2.2], [1.19, 0.2, 1.7], [1.41, 0.14, 1.4], [2.03, 0.1, 1.0], [2.67, 0.06, 0.7]].forEach(([k, v, d]) => {
+    voice(master, t, 'sine', 73 * k, 0, 0.006, d, v * 0.7); voice(r, t, 'sine', 73 * k * 1.007, 0, 0.006, d, v * 0.8);
   });
-  hiss(master, t, 'lowpass', 1800, 150, 0.004, 0.35, 0.35);
-  [93, 88, 84, 81].forEach((m, i) => voice(r, t + 0.12 + i * 0.07, 'sine', hz(m), 0, 0.006, 0.45, 0.07));
+  [[110, 41], [116.5, 43.5]].forEach(([a, b]) => { voice(master, t + 0.03, 'sawtooth', a, b, 0.05, 1.0, 0.13, 520); voice(r, t + 0.03, 'sawtooth', a, b, 0.05, 1.1, 0.12, 700); });   // 낮게 으르렁
+  hiss(master, t, 'lowpass', 2400, 80, 0.004, 0.7, 0.4); hiss(r, t, 'lowpass', 1400, 120, 0.004, 0.9, 0.35);
 }
 /* ③ 혼내러 가기: 북 "둥, 둥, 두둥—" 점점 빨라지다가 심벌과 나팔 "챙—!" */
 function sndBattle() {
@@ -4380,13 +4424,13 @@ body.mk2on #makeOv{display:none}
   const opt = k => OPTS.find(o => o.k === k);
   let tab = 'hair';
   const thumbs = {};
-  function hairThumb(i) {                              // 새로 넣은 머리의 작은 그림 (얼굴 + 머리)
+  function hairThumb(i) {                              // 머리 아이콘: 실제 캐릭터와 같은 부품(얼굴 + 머리)으로 그린다
     if (thumbs[i]) return thumbs[i];
-    const c = document.createElement('canvas'); c.width = 192; c.height = 170;
+    const c = document.createElement('canvas'); c.width = c.height = 200;
     const x = c.getContext('2d'); let ok = true;
-    for (const [n, col] of [['hair_' + i + '_back', '#5a3d2c'], ['face_0', '#ffd7ae'], ['hair_' + i, '#5a3d2c']]) {
-      const im = ptint(n, col); if (im) x.drawImage(im, 56, 40, 400, 354, 0, 0, 192, 170); else ok = false;
-    }
+    const list = [['face_0', '#ffd7ae']];
+    if (i) { list.unshift(['hair_' + i + '_back', '#5a3d2c']); list.push(['hair_' + i, '#5a3d2c']); }
+    for (const [n, col] of list) { const im = ptint(n, col); if (im) x.drawImage(im, 32, 12, 448, 448, 0, 0, 200, 200); else ok = false; }
     const u = c.toDataURL(); if (ok) thumbs[i] = u; return u;
   }
   function btn(parent, attrs, html, on) {
@@ -4471,7 +4515,7 @@ body.mk2on #makeOv{display:none}
     if (ck) opt(ck).c.forEach((c, i) => btn(cb, { 'aria-label': '색 ' + (i + 1), 'aria-pressed': look[ck] === i, style: 'background:' + c }, '', () => { look[ck] = i; sndClick(); mk2Render(); }));
     gr.textContent = '';
     allowedIdx(o, g).forEach(i => {
-      const art = tab !== 'hair' ? '' : i < 12 ? '<span class="hair" style="background-position:' + (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) / 2 * 100 + '%"></span>' : '<span class="hair" style="background:url(' + hairThumb(i) + ') center/contain no-repeat"></span>';
+      const art = tab !== 'hair' ? '' : '<span class="hair" style="background:url(' + hairThumb(i) + ') center/contain no-repeat"></span>';
       btn(gr, { 'aria-pressed': o.multi ? !!(look[tab] & (1 << i)) : look[tab] === i, class: art ? '' : 'text' }, art + '<span>' + o.n[i] + '</span>', () => {
         if (o.multi) { look[tab] ^= (1 << i); if (tab === 'prop') look.prop = onePerSpot(look.prop, i); } else look[tab] = i;
         sndClick(); mk2Render();
